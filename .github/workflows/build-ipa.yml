@@ -1,0 +1,58 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Install app icon
+        run: |
+          mkdir -p Resources/Assets.xcassets/AppIcon.appiconset
+          base64 -D -i Assets/icon.b64 -o Resources/Assets.xcassets/AppIcon.appiconset/icon.png
+          for n in White Sun Blue Purple Red; do
+            base64 -D -i "Assets/icons/$n.b64" -o "Resources/Assets.xcassets/Icon$n.appiconset/icon.png"
+          done
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build application
+        run: |
+          xcodebuild \
+            -project PaleLamp.xcodeproj \
+            -scheme FakeJailbreak \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            GENERATE_INFOPLIST_FILE=YES \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PaleLamp.app Payload/
+          zip -r PaleLamp.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: PaleLamp-IPA
+          path: PaleLamp.ipa
+          if-no-files-found: error
